@@ -10,6 +10,7 @@ from . import report
 
 def register():
     Pool.register(
+        electronic_mail.DeliveryPacing,
         electronic_mail.ElectronicMail,
         report.ActionReport,
         template.Template,
