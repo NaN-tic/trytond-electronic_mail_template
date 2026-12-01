@@ -9,6 +9,28 @@ Installing
 
 See INSTALL
 
+Queued SMTP delivery
+--------------------
+
+With ``[queue] worker = True``, all electronic.mail workers in a database
+share one delivery limit. Configure it in trytond.conf, for example::
+
+    [electronic_mail]
+    recipients_per_minute = 50
+    rate_limit_retries = 5
+
+These are the defaults. Each SMTP message consumes one interval per envelope
+recipient (To, Cc and Bcc); recipients of a single message are not split.
+Set recipients_per_minute to 0 to disable pacing, or rate_limit_retries to 0
+to disable retries. Only an explicit SMTP DATA 454 "Maximum sending rate
+exceeded" rejection is retried, after 1, 2, 4, 8 and 16 minutes by default.
+The wait is capped at 64 minutes. Other errors and exhausted retries follow
+the normal worker error path. Synchronous delivery is unchanged.
+
+Upgrade electronic_mail_template to create its shared pacing record before
+starting workers with the new code. Restart all workers with the same settings.
+The limit does not cover other databases or applications using the SES account.
+
 Support
 -------
 

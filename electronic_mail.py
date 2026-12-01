@@ -1,9 +1,12 @@
 # This file is part electronic_mail_template module for Tryton.
 # The COPYRIGHT file at the top level of this repository contains
 # the full copyright notices and license terms.
+import datetime as dt
 import logging
+from contextlib import nullcontext
 import trytond.config as config
-from trytond.model import ModelView, fields
+from trytond.model import ModelSQL, ModelView, fields
+from trytond.modules.smtp.smtp import SMTPSendingRateExceeded
 from trytond.pool import Pool, PoolMeta
 from trytond.pyson import Eval, Bool
 from trytond.i18n import gettext
@@ -15,6 +18,47 @@ from trytond.modules.electronic_mail_template.tools import (
 PRODUCTION_ENV = config.getboolean('database', 'production', default=False)
 QUEUE_NAME = config.get('electronic_mail', 'queue_name', default='default')
 logger = logging.getLogger(__name__)
+
+
+class DeliveryPacing(ModelSQL):
+    'Electronic Mail Delivery Pacing'
+    __name__ = 'electronic.mail.delivery.pacing'
+    next_send = fields.Timestamp('Next Send', readonly=True)
+    next_booking = fields.Timestamp('Next Booking', readonly=True)
+
+    @classmethod
+    def reserve(cls, recipients, rate, booked):
+        """Return the earliest delivery time, or None to send now."""
+        ModelData = Pool().get('ir.model.data')
+        row = ModelData.get_id('electronic_mail_template', 'delivery_pacing')
+        transaction = Transaction()
+        # Release the shared lock before doing network I/O. Single-writer
+        # backends use the current transaction (SQLite shares its connection).
+        if transaction.database.has_select_for():
+            reservation = transaction.new_transaction(
+                _lock_records={cls._table: [row]})
+        else:
+            reservation = nullcontext(transaction)
+        with reservation as transaction:
+            cursor = transaction.connection.cursor()
+            table = cls.__table__()
+            cursor.execute(*table.select(table.next_send, table.next_booking,
+                    where=table.id == row))
+            next_send, next_booking = cursor.fetchone()
+            now = dt.datetime.now()
+            next_send = next_send or now
+            next_booking = next_booking or now
+            interval = dt.timedelta(minutes=recipients / rate)
+            if next_send <= now and (booked or next_booking <= now):
+                cursor.execute(*table.update([table.next_send],
+                        [now + interval], where=table.id == row))
+                return None
+            # If overdue workers wake together, give each a distinct new
+            # booking instead of waking all of them at the next send time.
+            due = max(next_send, next_booking)
+            cursor.execute(*table.update([table.next_booking],
+                    [due + interval], where=table.id == row))
+            return due
 
 
 class ElectronicMail(metaclass=PoolMeta):
@@ -92,13 +136,19 @@ class ElectronicMail(metaclass=PoolMeta):
                 cls.__queue__._send_mail([mail])
 
     @classmethod
-    def _send_mail(cls, mails):
+    def _send_mail(cls, mails, attempt=0, booked=False):
         pool = Pool()
         Configuration = pool.get('electronic.mail.configuration')
         SMTP = pool.get('smtp.server')
 
-        config = Configuration(1)
-        draft_mailbox = config.draft
+        Pacing = pool.get('electronic.mail.delivery.pacing')
+        worker = config.getboolean('queue', 'worker', default=False)
+        rate = config.getint('electronic_mail', 'recipients_per_minute',
+            default=50)
+        retries = config.getint('electronic_mail', 'rate_limit_retries',
+            default=5)
+        draft_mailbox = Configuration(1).draft
+        cls.lock(mails)
 
         smtp_servers = SMTP.search([
                 ('state', '=', 'done'),
@@ -109,7 +159,7 @@ class ElectronicMail(metaclass=PoolMeta):
         to_flag_send = []
         to_draft = []
         for mail in mails:
-            if not mail.mail_file:
+            if mail.flag_send or not mail.mail_file:
                 continue
 
             sender, recipients = cls._get_sender_and_recipients(mail)
@@ -135,9 +185,28 @@ class ElectronicMail(metaclass=PoolMeta):
                 to_draft.extend(([mail], {'mailbox': mail_draft_mailbox}))
                 continue
 
-            mail_smtp_server.send_mail(sender, recipients, mail.mail_file)
-            if not mail.flag_send:
-                to_flag_send.append(mail)
+            if worker and rate > 0:
+                due = Pacing.reserve(len(recipients), rate, booked)
+                if due is not None:
+                    with Transaction().set_context(queue_name=QUEUE_NAME,
+                            queue_scheduled_at=max(dt.timedelta(),
+                                due - dt.datetime.now())):
+                        cls.__queue__._send_mail([mail], attempt, booked=True)
+                    continue
+
+            try:
+                mail_smtp_server.send_mail(sender, recipients, mail.mail_file)
+            except SMTPSendingRateExceeded:
+                if not worker or attempt >= retries:
+                    raise
+                delay = dt.timedelta(minutes=2 ** min(attempt, 6))
+                logger.warning('SMTP rate limit for mail %s; retry %s in %s',
+                    mail.id, attempt + 1, delay)
+                with Transaction().set_context(queue_name=QUEUE_NAME,
+                        queue_scheduled_at=delay):
+                    cls.__queue__._send_mail([mail], attempt + 1)
+                continue
+            to_flag_send.append(mail)
 
         if to_flag_send:
             cls.write(to_flag_send, {'flag_send': True})
