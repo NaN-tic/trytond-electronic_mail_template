@@ -460,6 +460,23 @@ class Template(ModelSQL, ModelView):
             return html, []
         return str(soup), list(images.values())
 
+    def _append_signature(self, markdown_text):
+        if self.signature:
+            User = Pool().get('res.user')
+            user = User(Transaction().user)
+            signature_markdown = (user.signature or '').strip()
+            if ('<' in signature_markdown and '>' in signature_markdown):
+                converted_signature = self._html_to_markdown(signature_markdown)
+                if converted_signature:
+                    signature_markdown = converted_signature
+            if signature_markdown:
+                if markdown_text:
+                    markdown_text = '%s\n\n--\n%s' % (
+                        markdown_text, signature_markdown)
+                else:
+                    markdown_text = '--\n%s' % signature_markdown
+        return markdown_text
+
     @classmethod
     def render(cls, template, record, values, render_report=True,
             extra_attachments=None):
@@ -508,6 +525,7 @@ class Template(ModelSQL, ModelView):
 
         # HTML & Text Alternate parts
         markdown_text = template.eval_markdown(values['markdown'], record)
+        markdown_text = template._append_signature(markdown_text)
         header = """
             <html>
             <head></head>
@@ -517,21 +535,6 @@ class Template(ModelSQL, ModelView):
             </body>
             </html>
             """
-        if template.signature:
-            User = Pool().get('res.user')
-            user = User(Transaction().user)
-            signature_markdown = (user.signature or '').strip()
-            if ('<' in signature_markdown and '>' in signature_markdown):
-                converted_signature = cls._html_to_markdown(signature_markdown)
-                if converted_signature:
-                    signature_markdown = converted_signature
-            if signature_markdown:
-                if markdown_text:
-                    markdown_text = '%s\n\n--\n%s' % (
-                        markdown_text, signature_markdown)
-                else:
-                    markdown_text = '--\n%s' % signature_markdown
-
         html_body = cls._markdown_to_html(markdown_text)
         plain = cls._markdown_to_plain(markdown_text)
         html_body, inline_images = cls._extract_inline_images(html_body)
