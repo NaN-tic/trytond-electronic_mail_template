@@ -86,6 +86,11 @@ class ElectronicMail(metaclass=PoolMeta):
     def _get_sender_and_recipients(cls, mail):
         sender = cls.validate_emails(
             (mail.from_ or '').strip(), raise_exception=False)
+        # Only trust the template's SMTP identity for the envelope, never
+        # an arbitrary Sender header supplied by the compose dialog.
+        if (sender and mail.sender and mail.template
+                and mail.sender == mail.template.smtp_server.smtp_email):
+            sender = mail.sender
         recipients = [r.strip() for r in recipients_from_fields(mail)
             if r and r.strip()]
         return sender, recipients
