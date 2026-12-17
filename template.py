@@ -511,6 +511,9 @@ class Template(ModelSQL, ModelView):
         if values.get('sender'):
             message['Sender'] = ElectronicMail.validate_emails(
                 template.eval(values['sender'], record))
+            if (message['Sender'] == template.smtp_server.smtp_email
+                    and message['Sender'] != message['From']):
+                message['Reply-To'] = message['From']
         message['To'] = ElectronicMail.validate_emails(
             template.eval(values['to'], record))
         if values.get('cc'):
