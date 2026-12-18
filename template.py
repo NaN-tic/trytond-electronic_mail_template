@@ -511,9 +511,6 @@ class Template(ModelSQL, ModelView):
         if values.get('sender'):
             message['Sender'] = ElectronicMail.validate_emails(
                 template.eval(values['sender'], record))
-            if (message['Sender'] == template.smtp_server.smtp_email
-                    and message['Sender'] != message['From']):
-                message['Reply-To'] = message['From']
         message['To'] = ElectronicMail.validate_emails(
             template.eval(values['to'], record))
         if values.get('cc'):
@@ -527,12 +524,7 @@ class Template(ModelSQL, ModelView):
                 record), 'utf-8').encode()
 
         # HTML & Text Alternate parts
-        # A visual draft already contains the values for this recipient.
-        # Never pass user-edited HTML through a template engine.
-        if 'rendered_body' in values:
-            markdown_text = values['rendered_body']
-        else:
-            markdown_text = template.eval_markdown(values['markdown'], record)
+        markdown_text = template.eval_markdown(values['markdown'], record)
         markdown_text = template._append_signature(markdown_text)
         header = """
             <html>
