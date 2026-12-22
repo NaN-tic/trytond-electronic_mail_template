@@ -229,9 +229,10 @@ class Template(ModelSQL, ModelView):
         """Evaluate Markdown without treating headings as Genshi directives."""
         if self.engine == 'genshi' and expression:
             # Emit heading markers through interpolation, including in loops.
+            # Also protect repeated markers without a following space.
             # Keep actual directives and already escaped headings unchanged.
             expression = re.sub(
-                r'^( {0,3})(#{1,6})(?=[ \t]|\r?$)',
+                r'^( {0,3})(#{2,6}|#(?=[ \t]|\r?$))',
                 lambda match: match[1] + "${'#' * %d}" % len(match[2]),
                 expression, flags=re.MULTILINE)
         return self.eval(expression, record)
