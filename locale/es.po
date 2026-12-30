@@ -211,3 +211,23 @@ msgstr "Texto plano"
 msgctxt "view:electronic.mail:"
 msgid "Send Email"
 msgstr "Enviar correo"
+
+msgctxt "field:electronic.mail.delivery.pacing,next_booking:"
+msgid "Next Booking"
+msgstr "Siguiente reserva"
+
+msgctxt "field:electronic.mail.delivery.pacing,next_send:"
+msgid "Next Send"
+msgstr "Siguiente envío"
+
+msgctxt "model:electronic.mail.delivery.pacing,string:"
+msgid "Electronic Mail Delivery Pacing"
+msgstr "Ritmo de envío de correos electrónicos"
+
+msgctxt "model:electronic.mail.template,string:"
+msgid "Electronic Mail Template"
+msgstr "Plantilla de correo electrónico"
+
+msgctxt "model:electronic.mail.template.ir.action.report,string:"
+msgid "Electronic Mail Template Action Report"
+msgstr "Plantilla - Acción informe"

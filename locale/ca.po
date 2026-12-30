@@ -200,3 +200,35 @@ msgstr "Informes"
 msgctxt "view:electronic.mail:"
 msgid "Send Email"
 msgstr "Envia correu"
+
+msgctxt "field:electronic.mail.delivery.pacing,next_booking:"
+msgid "Next Booking"
+msgstr "Següent reserva"
+
+msgctxt "field:electronic.mail.delivery.pacing,next_send:"
+msgid "Next Send"
+msgstr "Següent enviament"
+
+msgctxt "model:electronic.mail.delivery.pacing,string:"
+msgid "Electronic Mail Delivery Pacing"
+msgstr "Ritme d'enviament de correus electrònics"
+
+msgctxt "model:electronic.mail.template,string:"
+msgid "Electronic Mail Template"
+msgstr "Plantilla de correu electrònic"
+
+msgctxt "model:electronic.mail.template.ir.action.report,string:"
+msgid "Electronic Mail Template Action Report"
+msgstr "Plantilla - Acció informe"
+
+msgctxt "view:electronic.mail:"
+msgid "Email File"
+msgstr "Fitxer de correu electrònic"
+
+msgctxt "view:electronic.mail:"
+msgid "HTML"
+msgstr "HTML"
+
+msgctxt "view:electronic.mail:"
+msgid "Plain Text"
+msgstr "Text pla"
